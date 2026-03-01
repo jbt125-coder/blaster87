@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>BLASTEROIDS DELUXE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:#000;overflow:hidden;font-family:'Orbitron',sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;}
+  #gameCanvas{display:block;position:fixed;top:0;left:0;width:100%;height:100%;}
+
+  /* HUD */
+  #hud{position:fixed;top:0;left:0;right:0;pointer-events:none;z-index:10;display:flex;justify-content:space-between;padding:15px;align-items:flex-start;}
+  #scoreBox{text-align:left;}
+  #scoreVal{font-size:24px; color:#00d4ff; text-shadow:0 0 10px #00d4ff; display:block;}
+  #waveBox{text-align:right; display:flex; align-items:center; gap:10px;}
+  #waveVal{font-size:18px; color:#ffaa00;}
+  
+  .iconBtn{pointer-events:all;background:rgba(0,0,0,0.6);border:1px solid rgba(0,212,255,0.4);border-radius:50%;width:36px;height:36px;color:#00d4ff;cursor:pointer;display:flex;justify-content:center;align-items:center;font-size:18px;}
+  
+  /* Settings Drawer */
+  #settingsDrawer{display:none;position:fixed;top:65px;right:15px;background:rgba(0,10,25,0.98);border:1px solid #00d4ff;padding:20px;border-radius:15px;z-index:100;min-width:280px;box-shadow:0 0 20px rgba(0,212,255,0.3);}
+  #settingsDrawer.open{display:block;}
+  .sRow{margin-bottom:15px;}
+  label{display:block;font-size:9px;color:#00d4ff;margin-bottom:6px;letter-spacing:2px;}
+  input[type="range"]{width:100%;accent-color:#00d4ff;cursor:pointer;}
+  #ytInput{width:100%;background:#000;border:1px solid #333;color:#fff;padding:8px;font-size:10px;margin-bottom:12px;font-family:inherit;}
+  #ytPlay{width:100%;padding:12px;background:#00d4ff;border:none;color:#000;font-weight:900;border-radius:5px;cursor:pointer;font-family:inherit;}
+  
+  /* Hidden Video */
+  #ytFrame{position:fixed;top:-10000px;left:-10000px;width:1px;height:1px;}
+
+  /* Mobile Controls */
+  #touchControls{position:fixed;inset:0;pointer-events:none;z-index:15;}
+  #joystickWrap{position:absolute;bottom:40px;left:30px;width:130px;height:130px;pointer-events:all;}
+  #joystickBase{width:100%;height:100%;background:rgba(0,212,255,0.05);border:2px solid rgba(0,212,255,0.2);border-radius:50%;}
+  #joystickThumb{position:absolute;width:45px;height:45px;background:rgba(0,212,255,0.8);border-radius:50%;top:42.5px;left:42.5px;box-shadow:0 0 15px #00d4ff;}
+  .actionBtn{position:absolute;width:85px;height:85px;border-radius:50%;pointer-events:all;display:flex;justify-content:center;align-items:center;font-weight:900;font-size:12px;text-transform:uppercase;}
+  #bThrust{bottom:140px;right:35px;border:2px solid #ffaa00;color:#ffaa00;background:rgba(255,170,0,0.1);}
+  #bFire{bottom:35px;right:35px;border:2px solid #ff4444;color:#ff4444;background:rgba(255,68,68,0.1);}
+  
+  /* Overlays */
+  .screen{position:fixed;inset:0;background:rgba(0,0,0,0.9);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:200;text-align:center;}
+  .hidden{display:none;}
+  h1{font-size:48px; color:#ff4444; margin-bottom:20px;}
+  .btn{padding:15px 40px; border:2px solid #00d4ff; color:#00d4ff; background:transparent; font-family:inherit; cursor:pointer;}
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="hud">
+  <div id="scoreBox"><span style="font-size:10px; color:rgba(0,212,255,0.5)">SCORE</span><span id="scoreVal">0</span></div>
+  <div id="waveBox">
+    <div style="text-align:right"><span style="font-size:9px; color:rgba(255,170,0,0.5)">WAVE</span><div id="waveVal">1</div></div>
+    <button id="cogBtn" class="iconBtn">⚙</button>
+    <button id="helpBtn" class="iconBtn">?</button>
+  </div>
+</div>
+
+<div id="settingsDrawer">
+  <div class="sRow">
+    <label>MUSIC VOLUME</label>
+    <input type="range" id="volMusic" min="0" max="100" value="70">
+  </div>
+  <div class="sRow">
+    <label>GAME SFX VOLUME</label>
+    <input type="range" id="volSFX" min="0" max="100" value="35">
+  </div>
+  <label>YOUTUBE SOURCE</label>
+  <input id="ytInput" type="text" value="https://youtu.be/s1elN4L2h44?si=931iwp_Yi7T6Rl_b">
+  <button id="ytPlay">▶ INITIALIZE AUDIO</button>
+</div>
+
+<iframe id="ytFrame" allow="autoplay"></iframe>
+
+<div id="touchControls">
+  <div id="joystickWrap"><div id="joystickBase"></div><div id="joystickThumb"></div></div>
+  <div id="bThrust" class="actionBtn">Thrust</div>
+  <div id="bFire" class="actionBtn">Fire</div>
+</div>
+
+<div id="gameOver" class="screen hidden">
+  <h1>MISSION FAILED</h1>
+  <button class="btn" onclick="location.reload()">RESTART</button>
+</div>
+
+<script>
+/* ════════════════════════════════════════════════════════════
+   AUDIO ENGINE
+   ════════════════════════════════════════════════════════════ */
+const AudioEngine = {
+  ctx: null,
+  sfxVol: 0.35,
+  init() { if(!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+  play(type) {
+    if(!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.connect(gain); gain.connect(this.ctx.destination);
+    const now = this.ctx.currentTime;
+    
+    // Scale all sounds by the SFX volume slider
+    let v = this.sfxVol;
+
+    switch(type) {
+      case 'pchew': // Whisper fire
+        osc.frequency.setValueAtTime(900, now);
+        osc.frequency.exponentialRampToValueAtTime(150, now + 0.1);
+        gain.gain.setValueAtTime(v * 0.15, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.1);
+        osc.start(); osc.stop(now + 0.1);
+        break;
+      case 'rumble': // Asteroid pop
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(70, now);
+        osc.frequency.linearRampToValueAtTime(20, now + 0.25);
+        gain.gain.setValueAtTime(v * 0.4, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.25);
+        osc.start(); osc.stop(now + 0.25);
+        break;
+      case 'whoosh': // Thrusters
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(120, now);
+        gain.gain.setValueAtTime(v * 0.05, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.1);
+        osc.start(); osc.stop(now + 0.1);
+        break;
+      case 'alien': // Alien spawn
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(400, now);
+        osc.frequency.linearRampToValueAtTime(800, now + 0.15);
+        gain.gain.setValueAtTime(v * 0.1, now);
+        osc.start(); osc.stop(now + 0.15);
+        break;
+      case 'death': // Ship explode
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(150, now);
+        osc.frequency.exponentialRampToValueAtTime(10, now + 0.5);
+        gain.gain.setValueAtTime(v * 0.5, now);
+        osc.start(); osc.stop(now + 0.5);
+        break;
+    }
+  }
+};
+
+/* ════════════════════════════════════════════════════════════
+   GAME CORE
+   ════════════════════════════════════════════════════════════ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W, H, CX, CY, lastTime = 0;
+let ship, asteroids = [], bullets = [], gAliens = [], particles = [], planets = [], cores = [];
+let wave = 1, score = 0, lives = 3, gameActive = true, waveType = 'combat'; 
+let keys = {}, btn = {thrust:false, fire:false, left:false, right:false};
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  CX = W/2; CY = H/2;
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ════════════════════════════════════════════════════════════
+   ENTITY CLASSES (Restoring Original Behaviors)
+   ════════════════════════════════════════════════════════════ */
+class Ship {
+  constructor() { this.reset(); }
+  reset() {
+    this.x = CX;
+    // Fix #2: Position ship higher in Wave 4 to clear joystick
+    this.y = (waveType === 'galaga') ? H * 0.75 : CY;
+    this.vx = 0; this.vy = 0;
+    this.angle = -Math.PI/2;
+    this.r = 12;
+    this.invinc = 120;
+    this.alive = true;
+  }
+  update() {
+    if(keys['ArrowLeft'] || btn.left) this.angle -= 0.07;
+    if(keys['ArrowRight'] || btn.right) this.angle += 0.07;
+    if(keys['ArrowUp'] || btn.thrust) {
+      this.vx += Math.cos(this.angle) * 0.14;
+      this.vy += Math.sin(this.angle) * 0.14;
+      if(Math.random() > 0.8) AudioEngine.play('whoosh');
+    }
+    this.x += this.vx; this.y += this.vy;
+    this.vx *= 0.985; this.vy *= 0.985;
+    
+    // Screen Wrap
+    this.x = (this.x + W) % W;
+    this.y = (this.y + H) % H;
+    if(this.invinc > 0) this.invinc--;
+  }
+  draw() {
+    if(this.invinc % 6 < 3) {
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(this.x + Math.cos(this.angle)*15, this.y + Math.sin(this.angle)*15);
+      ctx.lineTo(this.x + Math.cos(this.angle+2.5)*12, this.y + Math.sin(this.angle+2.5)*12);
+      ctx.lineTo(this.x + Math.cos(this.angle-2.5)*12, this.y + Math.sin(this.angle-2.5)*12);
+      ctx.closePath(); ctx.stroke();
+    }
+  }
+}
+
+class Asteroid {
+  constructor(x, y, size, vx, vy) {
+    this.x = x; this.y = y; this.size = size;
+    this.r = size === 3 ? 35 : size === 2 ? 20 : 10;
+    this.vx = vx; this.vy = vy;
+    this.alive = true;
+  }
+  update() {
+    this.x += this.vx; this.y += this.vy;
+    this.x = (this.x + W) % W; this.y = (this.y + H) % H;
+  }
+  draw() {
+    ctx.strokeStyle = '#00d4ff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(this.x, this.y, this.r, 0, Math.PI*2); ctx.stroke();
+  }
+}
+
+class Alien {
+  constructor(x, y) {
+    this.x = x; this.y = y;
+    this.vx = (Math.random() - 0.5) * 4;
+    this.vy = (Math.random() - 0.5) * 4;
+    this.r = 12;
+  }
+  update() {
+    this.x += this.vx; this.y += this.vy;
+    if(this.x < 0 || this.x > W) this.vx *= -1;
+    if(this.y < 0 || this.y > H) this.vy *= -1;
+  }
+  draw() {
+    ctx.strokeStyle = '#ff4444';
+    ctx.beginPath();
+    ctx.moveTo(this.x, this.y - 10); ctx.lineTo(this.x + 10, this.y + 10);
+    ctx.lineTo(this.x - 10, this.y + 10); ctx.closePath(); ctx.stroke();
+  }
+}
+
+/* ════════════════════════════════════════════════════════════
+   GAME ENGINE LOGIC
+   ════════════════════════════════════════════════════════════ */
+function initWave() {
+  asteroids = []; gAliens = []; bullets = [];
+  // Determine Wave Type
+  if(wave % 4 === 0) waveType = 'galaga';
+  else if(wave % 3 === 0) waveType = 'solar';
+  else if(wave % 2 === 0) waveType = 'warp';
+  else waveType = 'combat';
+  
+  ship.reset();
+  
+  if(waveType === 'combat' || waveType === 'warp') {
+    for(let i=0; i<3+wave; i++) {
+      asteroids.push(new Asteroid(Math.random()*W, Math.random()*H, 3, (Math.random()-0.5)*2, (Math.random()-0.5)*2));
+    }
+  } else if(waveType === 'galaga') {
+    for(let i=0; i<5+wave; i++) gAliens.push(new Alien(Math.random()*W, 50));
+  }
+}
+
+function update(dt) {
+  if(!gameActive) return;
+  ship.update();
+  
+  // Bullet Collision Logic
+  bullets.forEach((b, bi) => {
+    b.x += b.vx; b.y += b.vy;
+    if(b.x<0||b.x>W||b.y<0||b.y>H) bullets.splice(bi,1);
+    
+    asteroids.forEach((a, ai) => {
+      if(Math.hypot(b.x-a.x, b.y-a.y) < a.r) {
+        AudioEngine.play('rumble');
+        bullets.splice(bi, 1);
+        
+        // Fix #3: Normal Splitting + 20% Alien release from Medium (Size 2)
+        if(a.size > 1) {
+          for(let k=0; k<2; k++) {
+            asteroids.push(new Asteroid(a.x, a.y, a.size-1, (Math.random()-0.5)*4, (Math.random()-0.5)*4));
+          }
+          if(a.size === 2 && Math.random() < 0.20) {
+            AudioEngine.play('alien');
+            gAliens.push(new Alien(a.x, a.y));
+          }
+        }
+        asteroids.splice(ai, 1);
+        score += 100;
+      }
+    });
+  });
+
+  asteroids.forEach(a => {
+    a.update();
+    if(ship.invinc <= 0 && Math.hypot(ship.x-a.x, ship.y-a.y) < a.r + 8) die();
+  });
+  
+  gAliens.forEach((al, ali) => {
+    al.update();
+    if(ship.invinc <= 0 && Math.hypot(ship.x-al.x, ship.y-al.y) < al.r + 8) die();
+    // Bullet vs Alien
+    bullets.forEach((b, bi) => {
+       if(Math.hypot(b.x-al.x, b.y-al.y) < al.r) {
+         gAliens.splice(ali, 1); bullets.splice(bi, 1);
+         score += 250; AudioEngine.play('rumble');
+       }
+    });
+  });
+
+  if(asteroids.length === 0 && gAliens.length === 0) {
+    wave++;
+    initWave();
+  }
+  
+  document.getElementById('scoreVal').textContent = score;
+  document.getElementById('waveVal').textContent = wave;
+}
+
+function die() {
+  lives--;
+  AudioEngine.play('death');
+  if(lives <= 0) { gameActive = false; document.getElementById('gameOver').classList.remove('hidden'); }
+  else ship.reset();
+}
+
+function draw() {
+  ctx.fillStyle = '#000'; ctx.fillRect(0,0,W,H);
+  ship.draw();
+  asteroids.forEach(a => a.draw());
+  gAliens.forEach(al => al.draw());
+  ctx.fillStyle = '#fff'; bullets.forEach(b => ctx.fillRect(b.x-1, b.y-1, 3, 3));
+  
+  update();
+  requestAnimationFrame(draw);
+}
+
+/* ════════════════════════════════════════════════════════════
+   UI & TOUCH
+   ════════════════════════════════════════════════════════════ */
+document.getElementById('cogBtn').onclick = () => document.getElementById('settingsDrawer').classList.toggle('open');
+
+document.getElementById('ytPlay').onclick = () => {
+  AudioEngine.init();
+  const val = document.getElementById('ytInput').value;
+  const id = val.match(/(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{11})/)?.[1];
+  if(id) document.getElementById('ytFrame').src = `https://www.youtube.com/embed/${id}?autoplay=1`;
+};
+
+document.getElementById('volSFX').oninput = (e) => AudioEngine.sfxVol = e.target.value / 100;
+
+// Joystick Logic
+const jWrap = document.getElementById('joystickWrap');
+const jThumb = document.getElementById('joystickThumb');
+jWrap.ontouchmove = (e) => {
+  e.preventDefault();
+  const touch = e.touches[0];
+  const rect = jWrap.getBoundingClientRect();
+  const x = touch.clientX - (rect.left + 65);
+  const y = touch.clientY - (rect.top + 65);
+  const dist = Math.min(Math.hypot(x,y), 50);
+  const angle = Math.atan2(y,x);
+  jThumb.style.transform = `translate(${Math.cos(angle)*dist}px, ${Math.sin(angle)*dist}px)`;
+  btn.left = x < -15; btn.right = x > 15;
+};
+jWrap.ontouchend = () => { jThumb.style.transform = 'translate(0,0)'; btn.left = btn.right = false; };
+
+document.getElementById('bFire').ontouchstart = (e) => {
+  e.preventDefault(); AudioEngine.init();
+  bullets.push({x:ship.x, y:ship.y, vx:Math.cos(ship.angle)*7, vy:Math.sin(ship.angle)*7});
+  AudioEngine.play('pchew');
+};
+document.getElementById('bThrust').ontouchstart = (e) => { e.preventDefault(); btn.thrust = true; };
+document.getElementById('bThrust').ontouchend = (e) => { e.preventDefault(); btn.thrust = false; };
+
+window.addEventListener('keydown', (e) => { keys[e.code] = true; AudioEngine.init(); });
+window.addEventListener('keyup', (e) => keys[e.code] = false);
+
+ship = new Ship();
+initWave();
+draw();
+</script>
+</body>
+</html>
